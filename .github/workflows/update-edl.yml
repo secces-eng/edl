@@ -1,0 +1,37 @@
+name: Update Siberkapan EDL
+
+on:
+  schedule:
+    - cron: "0 * * * *" # Saatte bir çalışır
+  workflow_dispatch:     # İstediğiniz zaman elle tetiklemenizi sağlar
+
+permissions:
+  contents: write
+
+jobs:
+  update-feed:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Repo dosyalarını indir
+        uses: actions/checkout@v4
+
+      - name: Feed'i çek ve 20.000 IP'ye filtrele
+        run: |
+          curl -sfL --max-time 60 "https://siberkapan.org/api/v1/view/all-feed" -o raw_feed.txt
+          grep -Eo '^[0-9]{1,3}(\.[0-9]{1,3}){3}(/[0-9]{1,2})?' raw_feed.txt \
+            | awk '!seen[$0]++' \
+            | head -n 20000 > siberkapan_20k.txt
+          rm -f raw_feed.txt
+          wc -l siberkapan_20k.txt
+
+      - name: Değişiklik varsa repoya kaydet
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add siberkapan_20k.txt
+          if git diff --cached --quiet; then
+            echo "Liste değişmedi."
+          else
+            git commit -m "Update siberkapan_20k.txt"
+            git push
+          fi
